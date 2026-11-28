@@ -1,11 +1,11 @@
 {
   "name": "urnetwork",
   "version": "2026.11.18",
-  "description": "Private web fetch and egress through residential IPs in many countries on URnetwork.",
+  "description": "Web fetch by location on URnetwork. The fetch tool runs on URnetwork's MCP server, which loads each page through an exit in the place you choose and reads the page and its cookies; the cookies carry logins across calls. The fetch tool will be removed when URnetwork's Bot launches.",
   "author": { "name": "URnetwork", "url": "https://ur.io" },
   "homepage": "https://ur.io/agents",
   "repository": "https://github.com/urnetwork/skill",
   "license": "MPL-2.0",
-  "keywords": ["mcp", "proxy", "residential-proxy", "privacy", "vpn", "web-fetch"],
+  "keywords": ["mcp", "proxy", "privacy", "vpn", "web-fetch"],
   "mcpServers": "./.mcp.json"
 }

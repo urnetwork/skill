@@ -1,6 +1,6 @@
 ---
 name: urnetwork
-description: Route traffic through URnetwork — private HTTPS, SOCKS5, or WireGuard egress from a specific country, region, or city. Use when a task needs requests to originate from another location, needs many distinct egress IPs (distributed scraping), needs a private/anonymous network path, or when code must handle an HTTP 402 from api.bringyour.com and pay for its own plan upgrade over x402.
+description: Route traffic through URnetwork — HTTPS, SOCKS5, or WireGuard egress from a specific country, region, or city. Use when a task needs requests to originate from another location or to hide its own IP address from the sites it reaches (URnetwork's servers still see where each connection goes), or when code must handle an HTTP 402 from api.bringyour.com and pay for its own plan upgrade over x402.
 license: MPL2.0, see LICENSE
 ---
 
@@ -31,6 +31,13 @@ https://mcp.bringyour.com
   counts; scope `mcp:read`) and `fetch` (load a URL as if browsing from a
   chosen place, threading `signed_proxy_id`/`cookies`/`continuation` back
   through the caller; scope `mcp:fetch`).
+- `fetch` runs on URnetwork's MCP server, not on your machine. The server
+  loads the page through a provider in the place you chose, so it reads your
+  request, the page and its cookies; `cookies` carries the site session,
+  logins included, from call to call. For a page URnetwork shouldn't read,
+  use a proxy from the API with an `https://` URL instead (see
+  [Choose a proxy protocol](#choose-a-proxy-protocol)). The `fetch` tool will
+  be removed when URnetwork's Bot launches; `providerLocations` stays.
 - Add-server recipes for 20+ harnesses: https://ur.io/agents.md
 
 Everything below is the API path for runtimes WITHOUT MCP — auth-code
@@ -68,13 +75,15 @@ Ask the human for an auth code, then exchange it for a JWT via `/auth/code-login
 
 | Use case | Protocol | Plan | How to use it |
 | --- | --- | --- | --- |
-| Scraping, web browsing (TCP/HTTP) | **HTTPS** | Any | Use `proxy_config_result.https_proxy_url`. No username or password needed. |
+| Web browsing, HTTP requests (TCP/HTTP) | **HTTPS** | Any | Use `proxy_config_result.https_proxy_url`. No username or password needed. |
 | Low-level sockets, UDP | **SOCKS5** | **Pro** | Use `proxy_config_result.socks_proxy_url`, or `proxy_host` + `socks_proxy_port`. Username is `proxy_config_result.auth_token`; password is empty. Remote DNS is supported (socks5h). |
 | System-wide / all IP packets | **WireGuard** | **Pro** | Set `proxy_config.enable_wg: true` in the request. Use `proxy_config_result.wg_config.config` as a complete WireGuard config file. |
 
 Prefer HTTPS unless you specifically need UDP/raw sockets (SOCKS) or full system routing (WireGuard). Only fall back to the HTTP proxy if the target library genuinely cannot do HTTPS — switching to a library that supports HTTPS is the better fix.
 
 **SOCKS and WireGuard require UR Pro.** On a free plan they are simply not issued: `socks_proxy_url` comes back empty and `wg_config` comes back null, with no error. Do not retry — that is a plan limit, not a transient failure. See [Handling errors](#handling-errors).
+
+**What these proxies hide, and what they don't.** The site sees the provider's address, not yours, and the provider is never told your address or account. But these proxies have no sealed session: your end of each one runs on URnetwork's servers, which see where each connection goes and can read any traffic your code doesn't encrypt itself, such as plain `http://`. Use `https://` URLs, so the page stays encrypted between your code and the site. See https://ur.io/docs/threat-model.
 
 ## Select a location
 
@@ -99,27 +108,6 @@ Search with `/network/find-provider-locations`, then **filter the `locations` ar
 
 `location_id` values are stable — save them in code instead of re-searching.
 
-## Recipe: many distinct egress IPs (distributed scraping)
-
-Enumerate the individual providers in a location and create one proxy per provider.
-
-```bash
-# 1. find the location, take its location_id (as above)
-
-# 2. list providers (egress IPs) IN that location. Note: specs takes the
-#    location_id -- `count` is how many distinct providers you want back.
-curl -s -X POST https://api.bringyour.com/network/find-providers2 \
-  -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
-  -d '{"specs": [{"location_id": "<LOCATION ID>"}], "count": 10}' | jq '.providers'
-
-# 3. for each provider client_id, create a proxy pinned to that ONE egress IP
-curl -s -X POST https://api.bringyour.com/network/auth-client \
-  -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
-  -d '{"proxy_config": {"initial_device_state": {"location": {"connect_location_id": {"client_id": "<CLIENT ID>"}}}}}'
-```
-
-`client_id` values are stable and can be saved. Each proxy you create is a concurrent client — see the limits below.
-
 ## Handling errors
 
 `/network/auth-client` reports plan limits as an HTTP 200 with an `error` object. If you ask for x402 terms (`X-UR-X402: 1`, see below), a limit that UR Pro lifts answers HTTP 402 instead. Handle both.
@@ -132,11 +120,11 @@ curl -s -X POST https://api.bringyour.com/network/auth-client \
 
 | Response | Meaning | What to do |
 | --- | --- | --- |
-| `upgrade_required: true` | A **plan** limit that UR Pro lifts: the free plan's 5 active proxies or 5 new proxies a minute (UR Pro: 1000 and 20 a minute), its concurrent client limit, or a Pro-only feature. The `message` says which. | Upgrade. Either tell the human, or pay for it yourself — see [Paying with x402](#paying-with-x402). Do **not** retry in a loop: the proxy cap holds until a proxy is removed, and the rate until the next minute. |
+| `upgrade_required: true` | A **plan** limit that UR Pro lifts: the free plan's 1 active proxy or 5 new proxies a minute (UR Pro: 1000 and 20 a minute), its concurrent client limit, or a Pro-only feature. The `message` says which. | Upgrade. Either tell the human, or pay for it yourself — see [Paying with x402](#paying-with-x402). Do **not** retry in a loop: the proxy cap holds until a proxy is removed, and the rate until the next minute. |
 | `client_limit_exceeded: true` **without** `upgrade_required` | A **hard cap** on provisioned clients. Upgrading does not lift it. | Release clients you are no longer using, then retry. |
 | `socks_proxy_url` empty / `wg_config` null, no error | SOCKS and WireGuard are **Pro-only** and were not issued. | Upgrade, or use the HTTPS proxy instead. Do not retry. |
 
-Every proxy you create counts as a concurrent client, so a scraping fan-out is the usual way to hit the limit. Release proxies you have finished with.
+Every proxy you create counts as a concurrent client, so opening many proxies at once is the usual way to hit the limit. Release proxies you have finished with.
 
 ### 2. HTTP 402 Payment Required
 
