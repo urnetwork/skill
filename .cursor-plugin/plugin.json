@@ -1,6 +1,6 @@
 {
   "name": "urnetwork",
-  "version": "2026.11.18",
+  "version": "2026.11.28",
   "description": "Web fetch by location on URnetwork. The fetch tool runs on URnetwork's MCP server, which loads each page through an exit in the place you choose and reads the page and its cookies; the cookies carry logins across calls. The fetch tool will be removed when URnetwork's Bot launches.",
   "author": { "name": "URnetwork", "url": "https://ur.io" },
   "homepage": "https://ur.io/agents",

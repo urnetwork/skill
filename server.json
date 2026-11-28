@@ -3,7 +3,7 @@
   "name": "io.github.urnetwork/registry",
   "title": "URnetwork",
   "description": "Web fetch by location. URnetwork's server reads each page and its cookies. Removed at Bot launch.",
-  "version": "2026.11.18",
+  "version": "2026.11.28",
   "websiteUrl": "https://ur.io/agents",
   "repository": {
     "url": "https://github.com/urnetwork/skill",
